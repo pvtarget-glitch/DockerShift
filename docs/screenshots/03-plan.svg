@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1380" height="960" viewBox="0 0 1380 960">
+<title>DockShift real terminal: 03-plan</title>
+<rect width="1380" height="960" rx="14" fill="#111825"/>
+<g font-family="DejaVu Sans Mono,monospace" font-size="14" xml:space="preserve">
+<text x="20" y="24" fill="#68e8de">┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐</text>
+<text x="20" y="42" fill="#68e8de">│ DockShift 0.3.0   /   3 Dry-run                                                                                                                    │</text>
+<text x="20" y="60" fill="#68e8de">└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘</text>
+<text x="20" y="78" fill="#d7e3ed">┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐</text>
+<text x="20" y="96" fill="#d7e3ed">│profile:fixture-source → profile:fixture-target                                                                                                     │</text>
+<text x="20" y="114" fill="#d7e3ed">│Destination: /srv/moved                                                                                                                             │</text>
+<text x="20" y="132" fill="#d7e3ed">│Bandwidth estimate: 15 MiB/s (+/-)                                                                                                                  │</text>
+<text x="20" y="150" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="168" fill="#d7e3ed">│› [x] Project files and .env (required)                                                                                                             │</text>
+<text x="20" y="186" fill="#d7e3ed">│  [x] Logical DB snapshots                                                                                                                          │</text>
+<text x="20" y="204" fill="#d7e3ed">│  [x] Application volumes                                                                                                                           │</text>
+<text x="20" y="222" fill="#d7e3ed">│  [ ] Matched proxy configs (review only)                                                                                                           │</text>
+<text x="20" y="240" fill="#d7e3ed">│  [x] Leave source stopped                                                                                                                          │</text>
+<text x="20" y="258" fill="#d7e3ed">│  Consistency: Cold                                                                                                                                 │</text>
+<text x="20" y="276" fill="#d7e3ed">│  Transport: Relay                                                                                                                                  │</text>
+<text x="20" y="294" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="312" fill="#d7e3ed">│Estimate: 162 MiB / free: 12292 MiB. DB-data binds excluded: 0.                                                                                     │</text>
+<text x="20" y="330" fill="#d7e3ed">│Preflight: 0 blocker(s), 1 note(s)                                                                                                                  │</text>
+<text x="20" y="348" fill="#d7e3ed">│Files: 28 KiB · DB: 166032 KiB · volumes: 8 KiB                                                                                                     │</text>
+<text x="20" y="366" fill="#d7e3ed">│Source free: 12292 MiB · target free: 12292 MiB                                                                                                     │</text>
+<text x="20" y="384" fill="#d7e3ed">│At 15 MiB/s: ~11s transfer only (uncompressed model; not downtime)                                                                                  │</text>
+<text x="20" y="402" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="420" fill="#d7e3ed">│SERVICE app · alpine:3.21 · None                                                                                                                    │</text>
+<text x="20" y="438" fill="#d7e3ed">│SERVICE db · mariadb:11 · Some(MariaDb)                                                                                                             │</text>
+<text x="20" y="456" fill="#d7e3ed">│VOLUME demo_assets · AppData · app                                                                                                                  │</text>
+<text x="20" y="474" fill="#d7e3ed">│VOLUME demo_mysql · Database · db                                                                                                                   │</text>
+<text x="20" y="492" fill="#d7e3ed">│Published ports: []                                                                                                                                 │</text>
+<text x="20" y="510" fill="#d7e3ed">│• Quiesce all external writers before apply. A live pre-copy is not a transactional cutover; final snapshots run after app writers stop.            │</text>
+<text x="20" y="528" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="546" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="564" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="582" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="600" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="618" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="636" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="654" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="672" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="690" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="708" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="726" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="744" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="762" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="780" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="798" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="816" fill="#d7e3ed">└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘</text>
+<text x="20" y="834" fill="#d7e3ed">Review plan. Uppercase M starts actual migration.</text>
+<text x="20" y="870" fill="#d7e3ed">──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="20" y="888" fill="#d7e3ed">↑↓ component · Space toggle · e target path · Enter dry-run · M apply · PgUp/PgDn details · +/- bandwidth · Esc back</text>
+</g>
+</svg>

@@ -1,0 +1,108 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+concurrency:
+  group: dockshift-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions: { contents: read }
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Scan source and reachable Git history for secrets
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf -- "$tmp"' EXIT
+          curl --fail --location --retry 3 --silent --show-error \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$tmp/gitleaks.tar.gz"
+          printf '%s  %s\n' 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb "$tmp/gitleaks.tar.gz" | sha256sum -c
+          tar -xzf "$tmp/gitleaks.tar.gz" -C "$tmp" gitleaks
+          "$tmp/gitleaks" git --log-opts=--all --redact=100 --no-banner .
+          "$tmp/gitleaks" dir --redact=100 --no-banner .
+      - name: Check commit metadata privacy (without printing email)
+        run: |
+          set -o pipefail
+          git log --all --format='%ae%n%ce' | awk 'tolower($0) != "noreply@github.com" && tolower($0) !~ /@([^.]+\.)*noreply\.github\.com$/ {bad=1} END{exit bad}'
+      - name: Verify the publication boundary and license inventory
+        run: |
+          python3 scripts/prepublication.py check --require-git
+          python3 tests/ci/prepublication.py
+      - run: rustup toolchain install 1.87.0 --profile minimal --component rustfmt,clippy
+      - run: rustup run 1.87.0 python3 scripts/prepublication.py check --require-git --target x86_64-unknown-linux-gnu
+      - run: cargo +1.87.0 fmt --all -- --check
+      - run: cargo +1.87.0 clippy --locked --all-targets -- -D warnings
+      - run: cargo +1.87.0 test --locked --all-targets
+      - run: cargo +1.87.0 build --locked --bin dockshift && (cd target/debug && sha256sum dockshift > dockshift.sha256)
+      - run: python3 scripts/prepublication.py stage-notices --output target/debug
+      - name: Exercise the release entry point in a real PTY at two terminal widths
+        run: |
+          python3 tests/ci/tui-smoke.py target/debug/dockshift --hosts-only
+          python3 tests/ci/tui-smoke.py target/debug/dockshift --hosts-only --narrow
+          python3 tests/ci/source-scope.py target/debug/dockshift
+          python3 tests/ci/tui-smoke.py target/debug/dockshift --guide-only
+          python3 tests/ci/tui-smoke.py target/debug/dockshift --guide-only --narrow
+          python3 tests/ci/tls-receipts.py /tmp/dockshift-fixture-tls-receipts
+      - name: Confirm legacy layout cache is not present in the linked CLI
+        run: |
+          nm -C target/debug/dockshift > target/debug/dockshift-symbols.txt
+          if grep -E 'lru::|ratatui::layout::layout::.*(split|CACHE)' target/debug/dockshift-symbols.txt; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e2e-cli
+          retention-days: 1
+          path: |
+            target/debug/dockshift
+            target/debug/dockshift.sha256
+            target/debug/LICENSE
+            target/debug/THIRD_PARTY_NOTICES.md
+            target/debug/licenses/
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: rustup toolchain install 1.82.0 --profile minimal
+      - run: cargo +1.82.0 check --locked --all-targets
+  e2e:
+    needs: quality
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        scenario: [express, express-recovery, postgres-redis, mariadb, mysql-valkey, mongo, hot-direct-rollback, recovery, guided-post-start-retention]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: {name: e2e-cli, path: target/debug}
+      - run: cd target/debug && sha256sum -c dockshift.sha256 && chmod 700 dockshift
+      - run: bash tests/ci/two-hosts.sh ${{ matrix.scenario }}
+      - if: matrix.scenario == 'express' || matrix.scenario == 'mariadb'
+        run: cp LICENSE .tui-captures/LICENSE
+      - if: matrix.scenario == 'express'
+        uses: actions/upload-artifact@v4
+        with:
+          name: express-screens
+          path: |
+            .tui-captures/*.svg
+            .tui-captures/LICENSE
+          include-hidden-files: true
+          if-no-files-found: error
+      - if: matrix.scenario == 'mariadb'
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-tui-screens
+          path: |
+            .tui-captures/*.svg
+            .tui-captures/LICENSE
+          include-hidden-files: true
+          if-no-files-found: error
+  binaries:
+    uses: ./.github/workflows/release.yml

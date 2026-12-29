@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1380" height="960" viewBox="0 0 1380 960">
+<title>DockShift real terminal: 05-summary</title>
+<rect width="1380" height="960" rx="14" fill="#111825"/>
+<g font-family="DejaVu Sans Mono,monospace" font-size="14" xml:space="preserve">
+<text x="20" y="24" fill="#68e8de">┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐</text>
+<text x="20" y="42" fill="#68e8de">│ DockShift 0.3.0   /   5 Summary                                                                                                                    │</text>
+<text x="20" y="60" fill="#68e8de">└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘</text>
+<text x="20" y="78" fill="#d7e3ed">┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐</text>
+<text x="20" y="96" fill="#d7e3ed">│Operation ID: b5db24ba19176085ce6373d9                                                                                                              │</text>
+<text x="20" y="114" fill="#d7e3ed">│Prepare                                                                                                                                             │</text>
+<text x="20" y="132" fill="#d7e3ed">│Quiesce application writers                                                                                                                         │</text>
+<text x="20" y="150" fill="#d7e3ed">│Dump                                                                                                                                                │</text>
+<text x="20" y="168" fill="#d7e3ed">│Quiesce databases                                                                                                                                   │</text>
+<text x="20" y="186" fill="#d7e3ed">│Freeze immutable snapshots                                                                                                                          │</text>
+<text x="20" y="204" fill="#d7e3ed">│Sync                                                                                                                                                │</text>
+<text x="20" y="222" fill="#d7e3ed">│Volumes                                                                                                                                             │</text>
+<text x="20" y="240" fill="#d7e3ed">│Restore / Up                                                                                                                                        │</text>
+<text x="20" y="258" fill="#d7e3ed">│Verify                                                                                                                                              │</text>
+<text x="20" y="276" fill="#d7e3ed">│{                                                                                                                                                   │</text>
+<text x="20" y="294" fill="#d7e3ed">│  &quot;operation_id&quot;: &quot;b5db24ba19176085ce6373d9&quot;,                                                                                                       │</text>
+<text x="20" y="312" fill="#d7e3ed">│  &quot;target&quot;: &quot;target&quot;,                                                                                                                               │</text>
+<text x="20" y="330" fill="#d7e3ed">│  &quot;path&quot;: &quot;/srv/moved&quot;,                                                                                                                             │</text>
+<text x="20" y="348" fill="#d7e3ed">│  &quot;artifacts&quot;: [                                                                                                                                    │</text>
+<text x="20" y="366" fill="#d7e3ed">│    {                                                                                                                                               │</text>
+<text x="20" y="384" fill="#d7e3ed">│      &quot;artifact&quot;: &quot;db.dump&quot;,                                                                                                                        │</text>
+<text x="20" y="402" fill="#d7e3ed">│      &quot;bytes&quot;: 2121,                                                                                                                                │</text>
+<text x="20" y="420" fill="#d7e3ed">│      &quot;sha256&quot;: &quot;b6288bde28bfa1d4dea21af12bfb21327f45436e766752b00762ef5c9772b321&quot;                                                                  │</text>
+<text x="20" y="438" fill="#d7e3ed">│    },                                                                                                                                              │</text>
+<text x="20" y="456" fill="#d7e3ed">│    {                                                                                                                                               │</text>
+<text x="20" y="474" fill="#d7e3ed">│      &quot;artifact&quot;: &quot;project-files.tgz&quot;,                                                                                                              │</text>
+<text x="20" y="492" fill="#d7e3ed">│      &quot;bytes&quot;: 623,                                                                                                                                 │</text>
+<text x="20" y="510" fill="#d7e3ed">│      &quot;sha256&quot;: &quot;a8b7c8927b52f9acf41a9ac4757219d27d1b56d3304529c5b91ad10c7748d4c9&quot;                                                                  │</text>
+<text x="20" y="528" fill="#d7e3ed">│    },                                                                                                                                              │</text>
+<text x="20" y="546" fill="#d7e3ed">│    {                                                                                                                                               │</text>
+<text x="20" y="564" fill="#d7e3ed">│      &quot;artifact&quot;: &quot;vol-demo_assets.tgz&quot;,                                                                                                            │</text>
+<text x="20" y="582" fill="#d7e3ed">│      &quot;bytes&quot;: 139,                                                                                                                                 │</text>
+<text x="20" y="600" fill="#d7e3ed">│      &quot;sha256&quot;: &quot;d60018c1ef03d73744e9aa066a18a2ac763c3837f8a6c8a5d35a4976f3835b8e&quot;                                                                  │</text>
+<text x="20" y="618" fill="#d7e3ed">│    }                                                                                                                                               │</text>
+<text x="20" y="636" fill="#d7e3ed">│  ],                                                                                                                                                │</text>
+<text x="20" y="654" fill="#d7e3ed">│  &quot;ports&quot;: [],                                                                                                                                      │</text>
+<text x="20" y="672" fill="#d7e3ed">│  &quot;source_running&quot;: false,                                                                                                                          │</text>
+<text x="20" y="690" fill="#d7e3ed">│  &quot;note&quot;: &quot;Update DNS/proxy only after verifying the target. Source data was not deleted.&quot;                                                          │</text>
+<text x="20" y="708" fill="#d7e3ed">│}                                                                                                                                                   │</text>
+<text x="20" y="726" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="744" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="762" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="780" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="798" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="816" fill="#d7e3ed">└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘</text>
+<text x="20" y="834" fill="#d7e3ed">Migration report</text>
+<text x="20" y="870" fill="#d7e3ed">──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="20" y="888" fill="#d7e3ed">PgUp/PgDn report · q or Enter close</text>
+</g>
+</svg>

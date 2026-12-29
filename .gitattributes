@@ -1,0 +1,7 @@
+# Exact upstream notice bytes (including original CRLF) are checksum-verified.
+licenses/texts/** -text
+licenses/runtime/** -text
+licenses/manifest.json text eol=lf
+LICENSE text eol=lf
+THIRD_PARTY_NOTICES.md text eol=lf
+Cargo.lock text eol=lf

@@ -1,0 +1,48 @@
+name: Cross-platform binaries
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions: { contents: read }
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, cc: musl-gcc }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, cc: musl-gcc }
+          - { os: macos-15, target: x86_64-apple-darwin, cc: clang }
+          - { os: macos-15, target: aarch64-apple-darwin, cc: clang }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: python3 scripts/prepublication.py check --require-git
+      - run: rustup toolchain install 1.87.0 --profile minimal
+      - run: rustup target add --toolchain 1.87.0 ${{ matrix.target }}
+      - env:
+          CC: ${{ matrix.cc }}
+        run: |
+          cargo +1.87.0 build --release --locked --target ${{ matrix.target }}
+          target/${{ matrix.target }}/release/dockshift --version
+          if test "$RUNNER_OS" = Linux && readelf -l "target/${{ matrix.target }}/release/dockshift" | grep INTERP; then echo "not a static binary"; exit 1; fi
+          file target/${{ matrix.target }}/release/dockshift
+          export XDG_CONFIG_HOME="$(mktemp -d)"
+          target/${{ matrix.target }}/release/dockshift profiles add fixture --host example.test
+          target/${{ matrix.target }}/release/dockshift profiles list
+          target/${{ matrix.target }}/release/dockshift profiles remove fixture
+          rm -rf -- "$XDG_CONFIG_HOME"
+          rustup run 1.87.0 python3 scripts/prepublication.py package \
+            --target "${{ matrix.target }}" \
+            --binary "target/${{ matrix.target }}/release/dockshift" \
+            --output .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dockshift-${{ matrix.target }}
+          path: |
+            dockshift-${{ matrix.target }}.tar.gz
+            dockshift-${{ matrix.target }}.sha256

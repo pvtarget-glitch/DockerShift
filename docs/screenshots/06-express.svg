@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1380" height="960" viewBox="0 0 1380 960">
+<title>DockShift real terminal: 06-express</title>
+<rect width="1380" height="960" rx="14" fill="#111825"/>
+<g font-family="DejaVu Sans Mono,monospace" font-size="14" xml:space="preserve">
+<text x="20" y="24" fill="#68e8de">┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐</text>
+<text x="20" y="42" fill="#68e8de">│ DockShift 1.0.0-rc.6   /   3 Express                                                                                                               │</text>
+<text x="20" y="60" fill="#68e8de">└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘</text>
+<text x="20" y="78" fill="#d7e3ed">┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐</text>
+<text x="20" y="96" fill="#d7e3ed">│source → target                                                                                                                                     │</text>
+<text x="20" y="114" fill="#d7e3ed">│/srv/demo                                                                                                                                           │</text>
+<text x="20" y="132" fill="#d7e3ed">│Project: demo (/srv/demo)                                                                                                                           │</text>
+<text x="20" y="150" fill="#d7e3ed">│Copy project + .env, 3 named volume(s); DB: cache (Redis), db (PostgreSql)                                                                          │</text>
+<text x="20" y="168" fill="#d7e3ed">│Data estimate: 39 MiB; target free: 12121 MiB. Downtime unknown.                                                                                    │</text>
+<text x="20" y="186" fill="#d7e3ed">│Retained local backup: /tmp/tmp.byTpgAT2bK/state/dockshift/backups/&lt;operation&gt;                                                                      │</text>
+<text x="20" y="204" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="222" fill="#d7e3ed">│M permits downtime and migration. Source will remain stopped.                                                                                       │</text>
+<text x="20" y="240" fill="#d7e3ed">│Confirm only if external writers, jobs, bot events and deploys are paused.                                                                          │</text>
+<text x="20" y="258" fill="#d7e3ed">│DockShift tests backup restoration before starting target services.                                                                                 │</text>
+<text x="20" y="276" fill="#d7e3ed">│Ports declared by Compose: [18089]. DNS, proxy and TLS stay unchanged.                                                                              │</text>
+<text x="20" y="294" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="312" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="330" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="348" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="366" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="384" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="402" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="420" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="438" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="456" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="474" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="492" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="510" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="528" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="546" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="564" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="582" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="600" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="618" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="636" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="654" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="672" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="690" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="708" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="726" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="744" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="762" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="780" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="798" fill="#d7e3ed">│                                                                                                                                                    │</text>
+<text x="20" y="816" fill="#d7e3ed">└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘</text>
+<text x="20" y="834" fill="#d7e3ed">Ready for Express. Review before M.</text>
+<text x="20" y="870" fill="#d7e3ed">──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="20" y="888" fill="#d7e3ed">M migrate + stop source · a Advanced · PgUp/PgDn details · Esc back</text>
+</g>
+</svg>
