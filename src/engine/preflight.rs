@@ -106,12 +106,24 @@ pub async fn check(src: &Session, dst: &Session, p: &mut Plan) -> Result<()> {
                 .push(format!("target network already exists: {n}"));
         }
     }
-    let ss = dst.run("check bound ports", "ss -H -tuln", &[]).await?;
-    for port in &p.model.ports {
-        if busy(&ss, *port) {
-            p.blockers
-                .push(format!("target port {port} is already listening"));
-        }
+    let occupied = super::ports::occupied(dst).await?;
+    let (remaps, blockers) = super::ports::plan(&p.model, &occupied, p.options.express);
+    p.remaps = remaps;
+    p.blockers.extend(blockers);
+    for m in &p.remaps {
+        p.notes.push(format!(
+            "{}: {}:{} -> {}:{} (container {}/{}, only host number changes)",
+            m.binding.service,
+            m.binding.host_ip.as_deref().unwrap_or(""),
+            m.binding.published,
+            m.binding.host_ip.as_deref().unwrap_or(""),
+            m.new_port,
+            m.binding.target,
+            m.binding.protocol()
+        ));
+    }
+    if !p.remaps.is_empty() {
+        p.notes.push("Confirm only if no direct clients/jobs depend on the old loopback port. Public/complex bindings require Advanced. Include the generated ports override in future deployments.".into());
     }
     if p.options.transfer == Transfer::Direct {
         // Do not assume the same alias has the same meaning on the source.

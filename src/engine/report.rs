@@ -38,6 +38,15 @@ pub fn render(j: &Journal, f: Format) -> Result<String> {
             safe(&a.sha256)
         )?
     }
+    if let Some(web) = &j.plan.web {
+        writeln!(
+            out,
+            "\nSelected managed site: {} → {}:443 → 127.0.0.1:{} (DNS manual).",
+            safe(&web.site.domain),
+            web.target_ip,
+            web.target_port
+        )?;
+    }
     if let Some(s) = &j.summary {
         writeln!(
             out,
@@ -50,6 +59,14 @@ pub fn render(j: &Journal, f: Format) -> Result<String> {
         writeln!(
             out,
             "\nNo verified successful migration summary has been recorded."
+        )?;
+    }
+    if let Some(r) = &j.renewal {
+        writeln!(
+            out,
+            "\nDedicated certificate lineage: {}. Scoped ACME dry-run: {}.",
+            safe(&r.lineage),
+            r.renewal_tested
         )?;
     }
     writeln!(out, "\n## Operation history\n")?;

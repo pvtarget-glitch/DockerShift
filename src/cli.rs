@@ -7,6 +7,13 @@ pub struct Cli {
 }
 #[derive(Subcommand)]
 pub enum Action {
+    /// After manual DNS, verify public HTTPS and optionally issue a dedicated
+    /// HTTP-01 certificate with existing Certbot and renewal scheduler.
+    WebFinish {
+        id: String,
+        #[arg(long)]
+        yes: bool,
+    },
     /// Prepare, resume, inspect and attest a guided infrastructure cutover.
     Wizard {
         #[command(subcommand)]
@@ -66,6 +73,9 @@ pub enum Action {
         /// Discover only matched proxy metadata. No raw proxy config or certificate is copied.
         #[arg(long)]
         proxy: bool,
+        /// Same guarded cold backup/migration path as the default TUI.
+        #[arg(long, conflicts_with = "restart_source")]
+        express: bool,
         /// Assumed sustained throughput in MiB/s (estimate only).
         #[arg(long,default_value_t=10,value_parser=clap::value_parser!(u32).range(1..=10000))]
         bandwidth_mib: u32,

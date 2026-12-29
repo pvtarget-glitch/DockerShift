@@ -46,6 +46,8 @@ pub struct Journal {
     pub express_backup: Option<String>,
     #[serde(default)]
     pub express_target_start_attempted: bool,
+    #[serde(default)]
+    pub renewal: Option<super::web::RenewalReceipt>,
 }
 pub struct Store {
     path: PathBuf,
@@ -135,6 +137,7 @@ impl Store {
             guide,
             express_backup: None,
             express_target_start_attempted: false,
+            renewal: None,
         };
         store.save(&j)?;
         Ok((store, j))

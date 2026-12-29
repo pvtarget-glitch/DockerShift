@@ -116,6 +116,8 @@ pub struct Model {
     pub volumes: Vec<Volume>,
     pub db_binds: Vec<String>,
     pub ports: Vec<u16>,
+    #[serde(default)]
+    pub bindings: Vec<crate::engine::ports::Binding>,
     pub warnings: Vec<String>,
     pub networks: Vec<String>,
 }
@@ -127,6 +129,7 @@ pub fn parse(p: &Project, config: &Value) -> Result<Model> {
     let mut services = vec![];
     let mut excluded = BTreeSet::new();
     let mut ports = BTreeSet::new();
+    let mut bindings = vec![];
     let mut warnings = vec![];
     let mut networks = vec![];
     for (n, v) in entries(&config["networks"]) {
@@ -244,7 +247,7 @@ pub fn parse(p: &Project, config: &Value) -> Result<Model> {
                 _ => warnings.push(format!("{name}: unsupported volume type")),
             }
         }
-        for port in v["ports"].as_array().into_iter().flatten() {
+        for (index, port) in v["ports"].as_array().into_iter().flatten().enumerate() {
             let published = &port["published"];
             if !published.is_null() {
                 if let Some(n) = published
@@ -252,10 +255,55 @@ pub fn parse(p: &Project, config: &Value) -> Result<Model> {
                     .and_then(|s| s.parse::<u16>().ok())
                     .or_else(|| published.as_u64().and_then(|x| x.try_into().ok()))
                 {
+                    if n == 0 {
+                        warnings.push(format!("{name}: dynamic port mapping"));
+                        continue;
+                    }
                     ports.insert(n);
+                    let target = port["target"]
+                        .as_u64()
+                        .and_then(|x| u16::try_from(x).ok())
+                        .unwrap_or(0);
+                    let host_ip = port["host_ip"].as_str().map(str::to_owned);
+                    let protocol = port["protocol"].as_str().map(str::to_owned);
+                    let mode = port["mode"].as_str().map(str::to_owned);
+                    let simple = port["_simple"].as_bool().unwrap_or_else(|| {
+                        port.as_object().is_some_and(|o| {
+                            o.keys().all(|k| {
+                                matches!(
+                                    k.as_str(),
+                                    "target" | "published" | "host_ip" | "protocol" | "mode"
+                                )
+                            })
+                        })
+                    }) && target != 0
+                        && port.get("host_ip").is_none_or(|x| {
+                            x.as_str()
+                                .is_some_and(|ip| ip.parse::<std::net::IpAddr>().is_ok())
+                        })
+                        && port
+                            .get("protocol")
+                            .is_none_or(|x| matches!(x.as_str(), Some("tcp" | "udp" | "sctp")))
+                        && port
+                            .get("mode")
+                            .is_none_or(|x| matches!(x.as_str(), Some("ingress" | "host")));
+                    bindings.push(crate::engine::ports::Binding {
+                        service: name.into(),
+                        index,
+                        published: n,
+                        target,
+                        host_ip,
+                        protocol,
+                        mode,
+                        simple,
+                    });
                 } else {
                     warnings.push(format!("{name}: dynamic or range port mapping"));
                 }
+            } else {
+                warnings.push(format!(
+                    "{name}: dynamic port mapping requires a manual plan"
+                ));
             }
         }
         services.push(Service {
@@ -273,6 +321,7 @@ pub fn parse(p: &Project, config: &Value) -> Result<Model> {
         volumes: volumes.into_values().collect(),
         db_binds: excluded.into_iter().collect(),
         ports: ports.into_iter().collect(),
+        bindings,
         warnings,
         networks,
     })
@@ -308,19 +357,32 @@ struct Projection {
     sections: BTreeMap<String, String>,
     topology: Value,
 }
-async fn projection(s: &Session, p: &Project, root: &str, key: &str) -> Result<Projection> {
+async fn projection(
+    s: &Session,
+    p: &Project,
+    root: &str,
+    key: &str,
+    remaps: &[crate::engine::ports::Remap],
+) -> Result<Projection> {
     let args = compose_args(
         p,
         root,
         &["config", "--format", "json", "--no-path-resolution"],
     );
     let ver = version(s).await?;
-    let mut argv = vec![root, include_str!("compose_projection.py"), &ver, key];
+    let remaps = serde_json::to_string(remaps)?;
+    let mut argv = vec![
+        root,
+        include_str!("compose_projection.py"),
+        &ver,
+        key,
+        &remaps,
+    ];
     argv.extend(args.iter().map(String::as_str));
     let raw = s
         .run(
             "resolve redacted Compose topology (requires python3 on host)",
-            r#"cd -- "$1"; shift; exec bash -o pipefail -c 'filter=$1; version=$2; key=$3; shift 3; "$@" | python3 -I -c "$filter" "$version" "$key"' dockshift "$@""#,
+            r#"cd -- "$1"; shift; exec bash -o pipefail -c 'filter=$1; version=$2; key=$3; remaps=$4; shift 4; "$@" | python3 -I -c "$filter" "$version" "$key" "$remaps"' dockshift "$@""#,
             &argv,
         )
         .await?;
@@ -333,10 +395,11 @@ pub async fn compare(
     p: &Project,
     target: &Project,
     dest: &str,
+    remaps: &[crate::engine::ports::Remap],
 ) -> Result<Value> {
     let key = comparison_key()?;
-    let a = projection(src, p, &p.root, &key).await?;
-    let b = projection(dst, target, dest, &key).await?;
+    let a = projection(src, p, &p.root, &key, remaps).await?;
+    let b = projection(dst, target, dest, &key, &[]).await?;
     if a.digest != b.digest {
         let sections: BTreeSet<_> = a
             .sections
@@ -374,6 +437,6 @@ pub fn probe_archive(p: &Project) -> String {
 }
 pub async fn model(s: &Session, p: &Project) -> Result<Model> {
     super::scope::check_source(s, &p.root).await?;
-    let checked = projection(s, p, &p.root, &comparison_key()?).await?;
+    let checked = projection(s, p, &p.root, &comparison_key()?, &[]).await?;
     parse(p, &checked.topology)
 }

@@ -90,6 +90,8 @@ pub fn eligible(p: &Plan) -> Result<()> {
             }
         }
     }
+    super::ports::validate(&p.model, &p.remaps)?;
+    super::web::validate_for_plan(p)?;
     journal::check_directory()?;
     let b = root()?;
     state::check_private(&b)?;
@@ -167,6 +169,8 @@ pub async fn apply(
     if updated.source_engine != p.source_engine
         || updated.target_engine != p.target_engine
         || updated.containers != p.containers
+        || updated.remaps != p.remaps
+        || updated.web != p.web
         || serde_json::to_value(&updated.model)? != serde_json::to_value(&p.model)?
     {
         bail!("project changed since preview; select it again")

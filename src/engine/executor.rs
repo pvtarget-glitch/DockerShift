@@ -35,6 +35,12 @@ pub struct Summary {
     pub ports: Vec<u16>,
     pub source_running: bool,
     pub note: String,
+    #[serde(default)]
+    pub port_override: Option<String>,
+    #[serde(default)]
+    pub remaps: Vec<super::ports::Remap>,
+    #[serde(default)]
+    pub origin: Option<super::web::OriginReceipt>,
 }
 struct Run<'a> {
     s: &'a Session,
@@ -44,6 +50,7 @@ struct Run<'a> {
     target_project: compose::Project,
     run_tag: String,
     verified_ports: Vec<u16>,
+    origin: Option<super::web::OriginReceipt>,
     journal: &'a mut Journal,
     store: &'a Store,
     notify: Notify<'a>,
@@ -223,7 +230,18 @@ impl Run<'_> {
         .await?;
         let root = format!("{}/compose-probe", self.tmp);
         self.t.run("unpack private Compose probe", r#"umask 077; mkdir -m700 -- "$1"; tar --no-same-owner --no-same-permissions -C "$1" -xzf "$2/compose-probe.tgz""#, &[&root, &self.tmp]).await?;
-        let checked = compose::compare(self.s, self.t, &self.p.project, &self.target_project, &root)
+        let mut target_probe = self.target_project.clone();
+        let filename = format!(".dockshift-ports-{}.yaml", self.run_tag);
+        super::ports::install_overlay(
+            self.t,
+            &mut target_probe,
+            &root,
+            &filename,
+            &self.p.model,
+            &self.p.remaps,
+        )
+        .await?;
+        let checked = compose::compare(self.s, self.t, &self.p.project, &target_probe, &root, &self.p.remaps)
             .await.context("early target Compose validation failed before stopping source; check project-relative Compose/env_file/include dependencies")?;
         let model = compose::parse(&self.p.project, &checked)?;
         if serde_json::to_value(model)? != serde_json::to_value(&self.p.model)? {
@@ -262,6 +280,25 @@ impl Run<'_> {
             }
         }
         Box::pin(self.compare_before_stop()).await?;
+        if let Some(web) = &self.p.web {
+            self.event("Validate selected domain certificate before downtime");
+            Box::pin(super::web::prepare(
+                self.s,
+                self.t,
+                web,
+                &self.journal.source_stage,
+                &self.tmp,
+            ))
+            .await?;
+        }
+        super::ports::check_free(self.t, &self.p.model, &self.p.remaps).await?;
+        super::ports::verify_source(self.s, self.p).await?;
+        super::ports::check_source_consumers(
+            self.s,
+            &self.p.remaps,
+            self.p.web.as_ref().map(|w| w.site.source_port),
+        )
+        .await?;
         if self.journal.express_backup.is_some() {
             self.event("Prepare restore images before downtime");
             for svc in &self.p.model.services {
@@ -419,6 +456,9 @@ impl Run<'_> {
             self.event("Test backup restoration");
             Box::pin(super::express::rehearse(self.t, self.journal)).await?;
         }
+        if let Some(web) = &self.p.web {
+            Box::pin(super::web::verify_staged(self.t, web, &self.tmp)).await?;
+        }
         self.checkpoint(
             Phase::Applying,
             "begin target creation; automatic reapply prohibited",
@@ -437,6 +477,17 @@ impl Run<'_> {
             )
             .await?;
 
+        // Persist exactly the confirmed host-port overlay before comparison.
+        let port_override = format!(".dockshift-ports-{}.yaml", self.run_tag);
+        super::ports::install_overlay(
+            self.t,
+            &mut self.target_project,
+            &self.p.destination,
+            &port_override,
+            &self.p.model,
+            &self.p.remaps,
+        )
+        .await?;
         // Never operate on a different effective Compose model at the target.
         let raw = compose::compare(
             self.s,
@@ -444,6 +495,7 @@ impl Run<'_> {
             &self.p.project,
             &self.target_project,
             &self.p.destination,
+            &self.p.remaps,
         )
         .await
         .context("final Compose validation failed; no target container started")?;
@@ -518,6 +570,7 @@ impl Run<'_> {
         self.target_project.files.push(filename);
         self.journal.created = true;
         self.store.save(self.journal)?;
+        super::ports::check_free(self.t, &self.p.model, &self.p.remaps).await?;
         self.dc(false, &["create", "--build"], "create new target resources")
             .await?;
         // A concurrent external deploy could create a namesake after preflight.
@@ -565,14 +618,36 @@ impl Run<'_> {
         self.verified_ports =
             verifier::published_ports(self.t, &self.target_project, &self.p.destination, &services)
                 .await?;
-        if self
-            .p
-            .model
-            .ports
+        super::ports::verify(self.t, &self.target_project, &self.p.destination, self.p).await?;
+        if super::ports::effective(&self.p.model, &self.p.remaps)
             .iter()
             .any(|port| !self.verified_ports.contains(port))
         {
             bail!("target is missing a requested published port");
+        }
+        if let Some(web) = &self.p.web {
+            self.event("Install selected site and verify origin HTTPS");
+            self.journal.events.push(format!(
+                "{} begin operation-owned site installation; no DNS changes",
+                jiff::Timestamp::now()
+            ));
+            self.store.save(self.journal)?;
+            match Box::pin(super::web::install(self.t, web, &self.tmp, &self.run_tag)).await {
+                Ok(receipt) => self.origin = Some(receipt),
+                Err(e) => {
+                    self.journal.events.push(format!(
+                        "{} site installation not completed: {e}",
+                        jiff::Timestamp::now()
+                    ));
+                    self.store.save(self.journal)?;
+                    return Err(e);
+                }
+            }
+            self.journal.events.push(format!(
+                "{} origin HTTPS verified for own site",
+                jiff::Timestamp::now()
+            ));
+            self.store.save(self.journal)?;
         }
         if self.p.options.restart_source {
             self.dc(true, &["start"], "restart source by request")
@@ -671,6 +746,8 @@ async fn work(
     notify: Notify<'_>,
 ) -> Result<Option<Summary>> {
     let plan = j.plan.clone();
+    super::ports::validate(&plan.model, &plan.remaps)?;
+    super::web::validate_for_plan(&plan)?;
     engines(s, t, &plan).await?;
     if matches!(j.phase, Phase::Committed | Phase::RolledBack) {
         finish_cleanup(s, t, j).await?;
@@ -707,6 +784,7 @@ async fn work(
         target_project: plan.project.clone(),
         run_tag: j.id.clone(),
         verified_ports: vec![],
+        origin: None,
         journal: j,
         store,
         notify,
@@ -759,8 +837,21 @@ async fn work(
             artifacts: run.journal.transferred.clone(),
             ports: run.verified_ports.clone(),
             source_running: plan.options.restart_source,
+            port_override: (!plan.remaps.is_empty())
+                .then(|| format!(".dockshift-ports-{}.yaml", run.run_tag)),
+            remaps: plan.remaps.clone(),
+            origin: run.origin.clone(),
             note: if let Some(dir) = &run.journal.express_backup {
-                format!("Application containers and declared ports verified. Local backup: {dir}. Check bot response and data before changing DNS/proxy/TLS. Source remains stopped; never run two writers.")
+                let mut note=format!("Application containers and declared ports verified. Local backup: {dir}. Source remains stopped; never run two writers.");
+                if !plan.remaps.is_empty() {
+                    note.push_str(&format!(" Port remap persistent override: .dockshift-ports-{}.yaml; include it in every subsequent Compose invocation.",run.run_tag));
+                }
+                if let Some(web) = &plan.web {
+                    note.push_str(&format!(" Own Nginx site and trusted origin HTTPS verified for {} at {} (upstream {}). Check business data before manually changing DNS. Temporary certificate; after DNS use dockshift web-finish {} --yes (existing Certbot/account/timer required).",web.site.domain,web.target_ip,web.target_port,run.run_tag));
+                } else {
+                    note.push_str(" Check bot response and data before changing DNS/proxy/TLS. No proxy or DNS configuration was changed.");
+                }
+                note
             } else {
                 "Update DNS/proxy only after verifying the target. Source data was not deleted."
                     .into()

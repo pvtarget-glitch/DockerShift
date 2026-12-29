@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-rc.8 — Express routing (candidate)
+
+- Read-only listener and actual Docker port inventory; remap only eligible static explicit-loopback conflicts, preserving container port/address/protocol and full verified Compose semantics. Persistent scoped !override, exact actual binding verification, direct-client and changed-plan blockers.
+- Narrow conventional single-domain Nginx adapter: read-only discovery, private selected certificate/key transfer with SAN/chain/key/expiry verification, exclusive site configuration, nginx -t, graceful reload, trusted target-address origin verification and receipt-owned rollback. Unsupported/shared complex routing stays Advanced.
+- Public DNS remains manual. Explicit web-finish checks public endpoint and supports a single new HTTP-01 Certbot lineage with an existing account/timer and scoped renewal dry-run; no global issuance/renewal, automatic DNS or firewall changes.
+- New synthetic two-host web/port-conflict and failed-reload fixtures, exact Compose version remap comparison and offline certificate/ACME boundary tests. No real ACME issuance, stable release or rc.8 field acceptance is claimed.
+
 ## 1.0.0-rc.7 — public source candidate
 
 - Allocate missing controller-side state and backup directories with explicit private permissions under the caller's normal umask. Detect unsafe pre-existing paths during preview, report the exact offending mode/path and never silently chmod them.

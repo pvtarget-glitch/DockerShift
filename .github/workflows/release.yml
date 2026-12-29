@@ -13,12 +13,19 @@ jobs:
         include:
           - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, cc: musl-gcc }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, cc: musl-gcc }
-          - { os: macos-15, target: x86_64-apple-darwin, cc: clang }
+          - { os: macos-15-intel, target: x86_64-apple-darwin, cc: clang }
           - { os: macos-15, target: aarch64-apple-darwin, cc: clang }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
+      - name: Confirm native runner architecture
+        run: |
+          case "${{ matrix.target }}" in
+            x86_64-*) test "$RUNNER_ARCH" = X64 ;;
+            aarch64-*) test "$RUNNER_ARCH" = ARM64 ;;
+            *) exit 1 ;;
+          esac
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: python3 scripts/prepublication.py check --require-git

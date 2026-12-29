@@ -1,5 +1,5 @@
 {
-  "cargo_lock_sha256": "9dfdacb71255b64992303b38dd38ff88ee8a16a1eb782053987f33bf6e4738ba",
+  "cargo_lock_sha256": "acdd83abea94b29bf9803406bed66370835709fb1c6ece266bb85e887d8e4314",
   "files": {
     "licenses/runtime/llvm-acaea3d2bb8f/compiler-rt-LICENSE.TXT": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
     "licenses/runtime/llvm-acaea3d2bb8f/libunwind-LICENSE.TXT": "b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d",
@@ -3988,7 +3988,7 @@
       "version": "1.0.23"
     }
   ],
-  "project_version": "1.0.0-rc.7",
+  "project_version": "1.0.0-rc.8",
   "runtime_notices": [
     {
       "component": "Rust standard library 1.87.0",
