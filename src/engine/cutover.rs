@@ -490,6 +490,8 @@ mod tests {
             source_engine: "a".into(),
             notes: vec![],
             blockers: vec![],
+            remaps: vec![],
+            web: None,
         }
     }
     #[test]

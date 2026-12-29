@@ -231,7 +231,11 @@ try:
         if "--express-block" in sys.argv:
             wait_screen("BLOCK:",60);keys(b"M");wait_screen("BLOCK:",5);keys(b"q")
             assert child.wait(timeout=10)==0;sys.exit(0)
-        wait_screen("Ready for Express",90);screenshot("06-express")
+        wait_screen("Ready for Express",90)
+        if os.environ.get("DOCKSHIFT_CI_WEB")=="1":
+            wait_screen("REMAP app 127.0.0.1:18089",10)
+            wait_screen("WEB site.fixture.test",10)
+        screenshot("06-express")
         if "--express" in sys.argv:
             # Even Enter/lowercase m on a ready plan must not authorize work.
             keys(b"\rm");wait_screen("Ready for Express")

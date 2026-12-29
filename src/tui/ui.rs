@@ -113,9 +113,28 @@ pub fn draw(f: &mut Frame, u: &Ui) {
                     }
                     body+="\nM permits downtime and migration. Source will remain stopped.\nConfirm only if external writers, jobs, bot events and deploys are paused.\nDockShift tests backup restoration before starting target services.\n";
                     body += &format!(
-                        "Compose port bindings will be recreated: {:?}. Firewall, DNS, proxy and TLS stay unchanged.\n",
-                        p.model.ports
+                        "Effective published ports: {:?}. Firewall and DNS stay unchanged.\n",
+                        crate::engine::ports::effective(&p.model, &p.remaps)
                     );
+                    for m in &p.remaps {
+                        body += &format!(
+                            "REMAP {} {}:{} -> {} (container {}/{})\n",
+                            m.binding.service,
+                            m.binding.host_ip.as_deref().unwrap_or(""),
+                            m.binding.published,
+                            m.new_port,
+                            m.binding.target,
+                            m.binding.protocol()
+                        );
+                    }
+                    if !p.remaps.is_empty() {
+                        body += "M confirms there are no direct consumers of the old port. Keep the generated ports override on later deploys.\n";
+                    }
+                    if let Some(web) = &p.web {
+                        body += &format!("WEB {} -> {}:443 -> 127.0.0.1:{}\nOwn Nginx site + selected certificate only; verify trusted origin HTTPS. DNS manually after data checks.\n",web.site.domain,web.target_ip,web.target_port);
+                    } else {
+                        body += "No automatic site selected; proxy and TLS unchanged. No match is not proof of no web traffic.\n";
+                    }
                     if u.msg.starts_with("BLOCK:") {
                         body += &format!("\n{}\nChoose Advanced for a manual cutover plan.", u.msg);
                     }

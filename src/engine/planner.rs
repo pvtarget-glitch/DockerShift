@@ -15,6 +15,8 @@ use std::collections::BTreeMap;
 pub struct Options {
     #[serde(default = "default_bandwidth")]
     pub bandwidth_mib: u32,
+    #[serde(default)]
+    pub express: bool,
     pub copy_files: bool,
     pub databases: bool,
     pub volumes: bool,
@@ -27,6 +29,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             bandwidth_mib: default_bandwidth(),
+            express: false,
             copy_files: true,
             databases: true,
             volumes: true,
@@ -97,6 +100,10 @@ pub struct Plan {
     pub source_engine: String,
     pub notes: Vec<String>,
     pub blockers: Vec<String>,
+    #[serde(default)]
+    pub remaps: Vec<super::ports::Remap>,
+    #[serde(default)]
+    pub web: Option<super::web::WebPlan>,
 }
 pub async fn build(
     src: &Session,
@@ -275,7 +282,21 @@ pub async fn build(
         source_engine: String::new(),
         notes: vec![],
         blockers,
+        remaps: vec![],
+        web: None,
     };
     super::preflight::check(src, dst, &mut plan).await?;
+    super::web::discover(src, dst, &mut plan).await?;
+    if plan.blockers.is_empty() && !plan.remaps.is_empty() {
+        if let Err(e) = super::ports::check_source_consumers(
+            src,
+            &plan.remaps,
+            plan.web.as_ref().map(|w| w.site.source_port),
+        )
+        .await
+        {
+            plan.blockers.push(e.to_string());
+        }
+    }
     Ok(plan)
 }

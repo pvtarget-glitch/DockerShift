@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # Disposable, ephemeral, nested engines ONLY. Never operate on a production Docker context.
 set -Eeuo pipefail
-case "${1:-}" in postgres-redis|mariadb|mysql-valkey|mongo|hot-direct-rollback|recovery|express|express-recovery|guided-post-start-retention) suite=$1;; *) exit 2;; esac
-express=0; if test "$suite" = express;then express=1;suite=postgres-redis;elif test "$suite" = express-recovery;then express=2;suite=guided-post-start-retention;fi
+case "${1:-}" in postgres-redis|mariadb|mysql-valkey|mongo|hot-direct-rollback|recovery|express|express-recovery|express-web|express-web-rollback|guided-post-start-retention) suite=$1;; *) exit 2;; esac
+express=0; web_fixture=0
+if test "$suite" = express;then express=1;suite=postgres-redis
+elif test "$suite" = express-recovery;then express=2;suite=guided-post-start-retention
+elif test "$suite" = express-web;then express=3;web_fixture=1;suite=postgres-redis
+elif test "$suite" = express-web-rollback;then express=4;web_fixture=1;suite=postgres-redis
+fi
 BIN="$(pwd)/target/debug/dockshift"
 ROOT=$(mktemp -d)
 prefix="dockshift-ci-${GITHUB_RUN_ID:-local}-$$"
@@ -33,7 +38,7 @@ SSH
 chmod 700 "$ROOT/bin/ssh"
 export PATH="$ROOT/bin:$PATH"
 trap 'if test "$?" -ne 0;then for f in "$ROOT"/{break,corrupt,stale,apply,ambiguous,kill,concurrent,failed}.log;do test ! -f "$f" || tail -50 "$f";done;fi; docker rm -fv "$a" "$b" >/dev/null 2>&1 || :; docker network rm "$net" >/dev/null 2>&1 || :; rm -rf "$ROOT"' EXIT
-docker build -q -t "$img" -f tests/ci/Dockerfile tests/ci
+docker build -q --build-arg "WEB_TEST=$web_fixture" -t "$img" -f tests/ci/Dockerfile tests/ci
 docker network create "$net" >/dev/null
 if [[ "$suite" == postgres-redis || "$suite" == mariadb ]];then
   # Exact versions from the two-VPS acceptance, pinned to official release sums.
@@ -111,7 +116,13 @@ PY
 fi
 if test "$suite" = postgres-redis;then
   sed -i '/sleep infinity/a\    ports: ["127.0.0.1:18089:80"]' "$ROOT/compose.yaml"
+  if test "$web_fixture" = 0;then
   ssh source "mkdir -p /etc/nginx/conf.d /etc/caddy; printf '%s\\n' 'server {' 'server_name example.test;' 'location / {' 'proxy_pass http://127.0.0.1:18089;' '}' '}' > /etc/nginx/conf.d/demo.conf; printf '%s\\n' 'caddy.example.test {' ' reverse_proxy localhost:18089' '}' > /etc/caddy/Caddyfile; printf '%s\\n' 'server {' 'server_name unrelated.test;' 'location / {' 'proxy_pass http://127.0.0.1:9999;' '}' '}' > /etc/nginx/conf.d/unrelated.conf"
+  else
+    # In the web fixture app publishes a real HTTP service, not a sleeping
+    # placeholder. The normal DB/volume and environment fixture remains.
+    sed -i 's/"sleep infinity"/"mkdir -p \/www; echo migrated-fixture > \/www\/index.html; exec httpd -f -p 80 -h \/www"/' "$ROOT/compose.yaml"
+  fi
 fi
 compose_file=compose.yaml
 if [[ "$suite" == postgres-redis || "$suite" == mariadb ]];then compose_file=docker-compose.prod.yml;fi
@@ -125,7 +136,8 @@ mysql-valkey) sourcecmd 'until docker compose exec -T db mysql --protocol=tcp -h
 mariadb) sourcecmd 'until docker compose exec -T db mariadb --protocol=tcp -h 127.0.0.1 -uroot -pfixture-db -e "SELECT 1"; do sleep 1; done; docker compose exec -T db mariadb --protocol=tcp -h 127.0.0.1 -uroot -pfixture-db demo -e "create table sentinel as select 42 as v"'; python3 tests/ci/redis-case.py seed "$ROOT" "$BIN";;
 mongo) sourcecmd "until docker compose exec -T db mongosh --quiet --eval 'db.adminCommand({ping:1}).ok';do sleep 1;done; docker compose exec -T db mongosh --quiet --eval 'db.sentinel.insertOne({value:42})'";;
 esac
-if test "$express" = 1;then source tests/ci/express-case.sh;exit;elif test "$express" = 2;then source tests/ci/express-retention.sh;exit;fi
+if test "$express" = 1;then source tests/ci/express-case.sh;exit;elif test "$express" = 2;then source tests/ci/express-retention.sh;exit
+elif test "$web_fixture" = 1;then source tests/ci/express-web.sh;exit;fi
 if test "$suite" = recovery;then source tests/ci/recovery.sh;exit;fi
 export XDG_CONFIG_HOME="$ROOT/config"
 "$BIN" profiles add fixture-source --host source --label "Source fixture" --root /srv

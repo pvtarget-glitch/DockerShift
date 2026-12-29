@@ -59,6 +59,13 @@ async fn run(cli: Cli, cancel: CancellationToken) -> Result<()> {
     match cli.command {
         None => app::start(cancel).await?,
         Some(Action::Wizard { action }) => run_wizard(action, cancel).await?,
+        Some(Action::WebFinish { id, yes }) => {
+            let (store, mut j) = dockshift::engine::journal::Store::load(&id)?;
+            let t = Session::new(&j.plan.target, cancel)?;
+            let result = dockshift::engine::web::finish(&t, &store, &mut j, yes).await;
+            t.close().await;
+            println!("{}", serde_json::to_string_pretty(&result?)?);
+        }
         Some(Action::Profiles { action }) => {
             use dockshift::{
                 cli::ProfileAction,
@@ -173,6 +180,7 @@ async fn run(cli: Cli, cancel: CancellationToken) -> Result<()> {
             transfer,
             restart_source,
             proxy,
+            express,
             bandwidth_mib,
             dry_run: _,
             yes,
@@ -187,7 +195,7 @@ async fn run(cli: Cli, cancel: CancellationToken) -> Result<()> {
                     .into_iter()
                     .find(|p| p.name == project)
                     .context("selected Compose project not found")?;
-                let plan = build(
+                let mut plan = build(
                     &s,
                     &t,
                     p,
@@ -195,6 +203,7 @@ async fn run(cli: Cli, cancel: CancellationToken) -> Result<()> {
                     Options {
                         mode,
                         transfer,
+                        express,
                         proxy,
                         restart_source,
                         bandwidth_mib,
@@ -202,6 +211,13 @@ async fn run(cli: Cli, cancel: CancellationToken) -> Result<()> {
                     },
                 )
                 .await?;
+                if express && plan.blockers.is_empty() {
+                    if let Err(e) = dockshift::engine::express::eligible(&plan) {
+                        plan.blockers.push(e.to_string());
+                    } else if let Err(e) = dockshift::engine::express::db_scope(&s, &plan).await {
+                        plan.blockers.push(format!("{e:#}"));
+                    }
+                }
                 if !yes {
                     serde_json::to_writer_pretty(io::stdout(), &plan)?;
                     println!();
@@ -210,12 +226,17 @@ async fn run(cli: Cli, cancel: CancellationToken) -> Result<()> {
                     }
                     return Ok(());
                 }
-                let result = execute(&s, &t, &plan, &|e| match e {
+                let notify = |e| match e {
                     Event::Phase(s) => eprintln!("[dockshift] {s}"),
                     Event::Note(s) => eprintln!("{s}"),
                     Event::Bytes(_, _) => {}
-                })
-                .await?;
+                };
+                let result = if express {
+                    let (store, mut j) = dockshift::engine::express::prepare(&plan)?;
+                    dockshift::engine::express::apply(&s, &t, &store, &mut j, &notify).await?
+                } else {
+                    execute(&s, &t, &plan, &notify).await?
+                };
                 serde_json::to_writer_pretty(io::stdout(), &result)?;
                 println!();
                 Ok(())
