@@ -50,6 +50,8 @@ class TestAdapter(unittest.TestCase):
     def test_fail_closed_cases(self):
         variants=[
             SITE+'stream { server { listen 9443; proxy_pass 127.0.0.1:9999; }}',
+            'auth_basic "private"; '+SITE,
+            'http { auth_basic "private"; '+SITE+' }',
             SITE.replace("listen 443 ssl;","listen 443 ssl proxy_protocol;"),
             SITE.replace("server_name "+DOMAIN,"server_name "+DOMAIN+" unrelated.fixture.test"),
             SITE.replace("proxy_pass http://127.0.0.1:18089;","proxy_pass http://127.0.0.1:18089; proxy_set_header Authorization secret-fixture-marker;"),

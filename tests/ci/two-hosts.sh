@@ -121,7 +121,8 @@ if test "$suite" = postgres-redis;then
   else
     # In the web fixture app publishes a real HTTP service, not a sleeping
     # placeholder. The normal DB/volume and environment fixture remains.
-    sed -i 's/"sleep infinity"/"mkdir -p \/www; echo migrated-fixture > \/www\/index.html; exec httpd -f -p 80 -h \/www"/' "$ROOT/compose.yaml"
+    ssh source "printf '%s\n' 'RUN apk add --no-cache python3' >> /srv/demo/app-build/Dockerfile"
+    sed -i 's/"sleep infinity"/"mkdir -p \/www; echo migrated-fixture > \/www\/index.html; exec python3 -m http.server 80 --bind 0.0.0.0 --directory \/www"/' "$ROOT/compose.yaml"
   fi
 fi
 compose_file=compose.yaml
@@ -129,6 +130,9 @@ if [[ "$suite" == postgres-redis || "$suite" == mariadb ]];then compose_file=doc
 ssh source "cat > /srv/demo/$compose_file; cd /srv/demo;docker compose up -d" < "$ROOT/compose.yaml"
 sourcecmd(){ ssh source "set -eu; cd /srv/demo; $1"; }
 targetcmd(){ ssh target "set -eu; cd /srv/moved; export COMPOSE_PROJECT_NAME=demo; $1"; }
+if test "$web_fixture" = 1;then
+  sourcecmd 'n=0;until docker compose exec -T app python3 -c "import urllib.request;urllib.request.urlopen(\"http://127.0.0.1:80/\").read()" >/dev/null 2>&1;do n=$((n+1));if test "$n" -gt 30;then docker compose ps -a;docker compose logs --no-color app;exit 1;fi;sleep 1;done'
+fi
 sourcecmd 'docker compose exec -T app sh -c "echo assetdata > /assets/probe"'
 case "$suite" in
 postgres-redis) sourcecmd 'until docker compose exec -T db pg_isready -q -h 127.0.0.1; do sleep 1; done; docker compose exec -T db psql -U postgres -c "create table sentinel as select 42 as v"; true'; python3 tests/ci/redis-case.py seed "$ROOT" "$BIN";;

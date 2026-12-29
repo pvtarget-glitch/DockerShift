@@ -300,42 +300,79 @@ pub async fn install_overlay(
     p.files.push(filename.to_owned());
     Ok(())
 }
-pub async fn verify(s: &Session, p: &Project, root: &str, changes: &[Remap]) -> Result<()> {
-    for m in changes {
-        let b = &m.binding;
-        let cid = compose::command(
-            s,
-            p,
-            root,
-            &["ps", "-aq", &b.service],
-            "read remapped service identity",
+fn expected_live(p: &super::planner::Plan) -> Vec<(&Binding, u16)> {
+    p.model
+        .bindings
+        .iter()
+        .filter_map(|b| {
+            if let Some(m) = p.remaps.iter().find(|m| m.binding == *b) {
+                Some((b, m.new_port))
+            } else if p
+                .web
+                .as_ref()
+                .is_some_and(|w| w.site.source_port == b.published)
+            {
+                Some((b, b.published))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+async fn binding_on(s: &Session, cid: &str, b: &Binding, port: u16) -> Result<()> {
+    let cid = crate::ssh::session::id(cid)?;
+    let raw = s
+        .run(
+            "verify selected exact live host binding",
+            r#"docker inspect -f '{{json .NetworkSettings.Ports}}' "$1""#,
+            &[cid],
         )
         .await?;
-        let cid = crate::ssh::session::id(cid.trim())?;
-        let raw = s
-            .run(
-                "verify exact remapped host binding",
-                r#"docker inspect -f '{{json .NetworkSettings.Ports}}' "$1""#,
-                &[cid],
-            )
-            .await?;
-        let v: Value = serde_json::from_str(&raw)?;
-        let key = format!("{}/{}", b.target, b.protocol());
-        let rows = v[&key]
-            .as_array()
-            .context("missing remapped container port")?;
-        if rows.len() != 1
-            || rows[0]["HostIp"].as_str() != b.host_ip.as_deref()
-            || rows[0]["HostPort"]
-                .as_str()
-                .and_then(|x| x.parse::<u16>().ok())
-                != Some(m.new_port)
-        {
-            bail!(
-                "{}: effective published binding differs from the confirmed remap",
-                b.service
-            );
-        }
+    let v: Value = serde_json::from_str(&raw)?;
+    let key = format!("{}/{}", b.target, b.protocol());
+    let rows = v[&key]
+        .as_array()
+        .context("missing selected container port")?;
+    if rows.len() != 1
+        || rows[0]["HostIp"].as_str() != b.host_ip.as_deref()
+        || rows[0]["HostPort"]
+            .as_str()
+            .and_then(|x| x.parse::<u16>().ok())
+            != Some(port)
+    {
+        bail!(
+            "{}: selected live published binding differs from the confirmed model",
+            b.service
+        );
+    }
+    Ok(())
+}
+pub async fn verify_source(s: &Session, p: &super::planner::Plan) -> Result<()> {
+    for (b, _) in expected_live(p) {
+        let cid = p
+            .containers
+            .get(&b.service)
+            .context("missing selected source port owner")?;
+        binding_on(s, cid, b, b.published).await?;
+    }
+    Ok(())
+}
+pub async fn verify(
+    s: &Session,
+    project: &Project,
+    root: &str,
+    plan: &super::planner::Plan,
+) -> Result<()> {
+    for (b, port) in expected_live(plan) {
+        let cid = compose::command(
+            s,
+            project,
+            root,
+            &["ps", "-aq", &b.service],
+            "read selected service identity",
+        )
+        .await?;
+        binding_on(s, cid.trim(), b, port).await?;
     }
     Ok(())
 }

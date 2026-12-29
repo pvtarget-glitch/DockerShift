@@ -287,6 +287,11 @@ pub async fn build(
     };
     super::preflight::check(src, dst, &mut plan).await?;
     super::web::discover(src, dst, &mut plan).await?;
+    if plan.blockers.is_empty() && (!plan.remaps.is_empty() || plan.web.is_some()) {
+        if let Err(e) = super::ports::verify_source(src, &plan).await {
+            plan.blockers.push(e.to_string());
+        }
+    }
     if plan.blockers.is_empty() && !plan.remaps.is_empty() {
         if let Err(e) = super::ports::check_source_consumers(
             src,

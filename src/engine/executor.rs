@@ -292,6 +292,7 @@ impl Run<'_> {
             .await?;
         }
         super::ports::check_free(self.t, &self.p.model, &self.p.remaps).await?;
+        super::ports::verify_source(self.s, self.p).await?;
         super::ports::check_source_consumers(
             self.s,
             &self.p.remaps,
@@ -617,13 +618,7 @@ impl Run<'_> {
         self.verified_ports =
             verifier::published_ports(self.t, &self.target_project, &self.p.destination, &services)
                 .await?;
-        super::ports::verify(
-            self.t,
-            &self.target_project,
-            &self.p.destination,
-            &self.p.remaps,
-        )
-        .await?;
+        super::ports::verify(self.t, &self.target_project, &self.p.destination, self.p).await?;
         if super::ports::effective(&self.p.model, &self.p.remaps)
             .iter()
             .any(|port| !self.verified_ports.contains(port))
@@ -637,8 +632,17 @@ impl Run<'_> {
                 jiff::Timestamp::now()
             ));
             self.store.save(self.journal)?;
-            self.origin =
-                Some(Box::pin(super::web::install(self.t, web, &self.tmp, &self.run_tag)).await?);
+            match Box::pin(super::web::install(self.t, web, &self.tmp, &self.run_tag)).await {
+                Ok(receipt) => self.origin = Some(receipt),
+                Err(e) => {
+                    self.journal.events.push(format!(
+                        "{} site installation not completed: {e}",
+                        jiff::Timestamp::now()
+                    ));
+                    self.store.save(self.journal)?;
+                    return Err(e);
+                }
+            }
             self.journal.events.push(format!(
                 "{} origin HTTPS verified for own site",
                 jiff::Timestamp::now()

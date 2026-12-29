@@ -58,8 +58,9 @@ server {
 }
 NGINX
 # A different, working target workload genuinely owns the original HTTP port.
-ssh target 'docker run --name unrelated-app -d -p 127.0.0.1:18089:80 alpine:3.21 sh -ec "mkdir /www; echo unrelated-app > /www/index.html; exec httpd -f -p 80 -h /www" >/dev/null'
-for host in source target;do ssh "$host" 'nginx -t >/dev/null 2>&1; nginx';done
+ssh target 'docker run --name unrelated-app -d -p 127.0.0.1:18089:80 nginx:alpine >/dev/null;docker exec unrelated-app sh -ec "echo unrelated-app > /usr/share/nginx/html/index.html"'
+ssh target 'n=0;until test "$(curl --noproxy "*" -fsS http://127.0.0.1:18089/ 2>/dev/null)" = unrelated-app;do n=$((n+1));test "$n" -le 30;sleep 1;done'
+for host in source target;do ssh "$host" 'nginx -t; nginx';done
 src_state(){ sourcecmd 'docker inspect -f "{{.Id}} {{.State.Running}} {{.State.StartedAt}}" "$(docker compose ps -q app)"'; }
 unrelated_state(){ ssh target 'sha256sum /etc/nginx/conf.d/unrelated.conf; docker inspect -f "{{.Id}} {{.State.Running}} {{.State.StartedAt}}" unrelated-app'; }
 site_status(){ ssh "$1" 'ip=$(echo "$SSH_CONNECTION"|cut -d" " -f3); curl --noproxy "*" --resolve "'"$2"':443:$ip" -fsS "https://'"$2"'/"'; }
@@ -84,7 +85,10 @@ if test "$express" = 3;then
   test "$unrelated" = "$(unrelated_state)"
 fi
 # Both CLI dry-run and real TUI must display exactly the proposed remap and site.
-dry > "$ROOT/web-plan.json"
+if ! dry > "$ROOT/web-plan.json";then
+  jq -r '.blockers[]?' "$ROOT/web-plan.json" 2>/dev/null || :
+  exit 1
+fi
 jq -e '.remaps|length==1 and .[0].binding.published==18089 and .[0].binding.target==80 and .[0].binding.host_ip=="127.0.0.1" and .[0].binding.protocol=="tcp" and .[0].new_port==20000' "$ROOT/web-plan.json" >/dev/null
 jq -e '.web.domain=="site.fixture.test" and .web.target_port==20000 and .web.status==200' "$ROOT/web-plan.json" >/dev/null
 ! grep -Eq 'BEGIN .*PRIVATE KEY|fixture-redaction-marker|PRIVATE_FILE_SETTING|--requirepass|unrelated\.fixture\.test' "$ROOT/web-plan.json"
@@ -101,6 +105,7 @@ if test "$*" = "-s reload" && test -f /tmp/fail-new-reload;then
 fi
 exec /usr/sbin/nginx "$@"
 WRAP
+  ssh target 'test "$(command -v nginx)" = /usr/local/sbin/nginx'
   if "$BIN" migrate --from source --to target --project demo --destination /srv/demo --express --yes >"$ROOT/web-fail.log" 2>&1;then exit 1;fi
   grep -q 'source remains stopped and target retained' "$ROOT/web-fail.log"
   grep -q 'scoped rollback' "$ROOT/web-fail.log"

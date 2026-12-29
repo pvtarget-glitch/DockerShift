@@ -37,6 +37,11 @@ HEADERS = {
 class Block(Exception):
     """Fixed, redacted failure reason. Never include a subprocess error."""
 
+class InstallFailure(Block):
+    def __init__(self,message,rollback):
+        super().__init__(message)
+        self.rollback=rollback
+
 
 def need(condition, reason):
     if not condition:
@@ -110,12 +115,12 @@ def lineage(name):
     return paths
 
 
-def certificate_pair(cert, key, domain):
+def certificate_pair(cert, key, domain, minimum_valid=604800):
     domain_name(domain)
     san = command("openssl", "x509", "-in", str(cert), "-noout", "-ext", "subjectAltName").decode("ascii").splitlines()
     need(len(san) >= 2 and "".join(san[1:]).strip() == "DNS:" + domain,
          "certificate must have exactly the selected non-wildcard DNS SAN")
-    command("openssl", "x509", "-in", str(cert), "-checkend", "604800", "-noout")
+    command("openssl", "x509", "-in", str(cert), "-checkend", str(minimum_valid), "-noout")
     command("openssl", "verify", "-purpose", "sslserver", "-verify_hostname", domain,
             "-untrusted", str(cert), str(cert))
     a = command("openssl", "x509", "-in", str(cert), "-pubkey", "-noout")
@@ -221,6 +226,35 @@ def validate_global(nodes):
             raise Block("nginx stream/SNI/PROXY protocol requires Advanced")
 
 
+# Effective dumps expose included files as separate sections. Inspect direct
+# HTTP-level nodes and the separately dumped top-level include nodes. An
+# inherited access/auth/rewrite/proxy directive can affect a seemingly
+# simple location even when not present in the selected vhost. Refuse it.
+SAFE_HTTP = {
+    "include","server","types","log_format","map","geo","upstream",
+    "sendfile","tcp_nopush","tcp_nodelay","types_hash_max_size","types_hash_bucket_size",
+    "default_type","access_log","error_log","gzip","gzip_vary","gzip_proxied",
+    "gzip_comp_level","gzip_buffers","gzip_http_version","gzip_types",
+    "server_tokens","keepalive_timeout","keepalive_requests",
+    "server_names_hash_bucket_size","server_names_hash_max_size",
+    "ssl_protocols","ssl_prefer_server_ciphers","ssl_ciphers","ssl_session_cache",
+    "ssl_session_timeout","ssl_session_tickets","ssl_dhparam",
+}
+MAIN_ONLY = {"user","worker_processes","worker_rlimit_nofile","pid","load_module","events","http",
+             "daemon","master_process","worker_cpu_affinity","worker_priority","working_directory"}
+def validate_inheritance(nodes):
+    # Some includes are dumped at file scope although included under a server
+    # (Certbot standard TLS options). All accepted TLS directives above are
+    # constrained again at the matched site; arbitrary includes fail closed.
+    for name,args,child in nodes:
+        if name=="http":
+            need(child is not None,"invalid nginx http context")
+            for k,a,c in child:
+                need(k in SAFE_HTTP,"custom inherited HTTP directives require Advanced")
+        elif name not in SAFE_HTTP and name not in MAIN_ONLY:
+            raise Block("custom inherited/include HTTP directives require Advanced")
+
+
 def names(server):
     return [arg.lower() for row in args_for(server, "server_name") for arg in row]
 
@@ -274,6 +308,7 @@ def source_shape(nodes, ports):
     if match is None:
         return None
     validate_global(nodes)
+    validate_inheritance(nodes)
     site, servers = match
     ds = names(site)
     need(len(ds)==1, "multiple/wildcard server names require Advanced")
@@ -390,6 +425,7 @@ def target(site, installed=None):
     domain=domain_name(site["domain"])
     nodes=nginx_config()
     validate_global(nodes)
+    validate_inheritance(nodes)
     # The standard HTTP conf.d include is required, not a guessed destination.
     includes=[args for name,args,child in walk(nodes) if name=="include" and child is None]
     http=[child for name,args,child in nodes if name=="http" and child is not None]
@@ -582,8 +618,8 @@ def install(site, op, bundle):
                     need(path.lstat().st_ino==inode and not path.is_symlink(),"owned infrastructure directory changed")
                     path.rmdir()
             except Exception:
-                raise Block("site installation failed; scoped rollback incomplete, inspect operation-owned Nginx files manually") from None
-            raise Block("site installation failed; own infrastructure changes rolled back; unrelated sites untouched") from None
+                raise InstallFailure("site installation failed; scoped rollback incomplete, inspect operation-owned Nginx files manually","incomplete") from None
+            raise InstallFailure("site installation failed; own infrastructure changes rolled back; unrelated sites untouched","complete") from None
 
 
 def assert_installed(site,op,receipt):
@@ -595,7 +631,7 @@ def assert_installed(site,op,receipt):
     need(hashlib.sha256(value).hexdigest()==receipt["config_sha256"] and value==render(site,op),
          "managed site was changed; inspect manually")
     need(target(site,installed=op)["target_ip"]==site["target_ip"],"target IPv4 address changed")
-    need(certificate_pair(base/"fullchain.pem",base/"privkey.pem",site["domain"])==site["fingerprint"],
+    need(certificate_pair(base/"fullchain.pem",base/"privkey.pem",site["domain"],0)==site["fingerprint"],
          "installed temporary certificate changed")
     origin(site["domain"],site["target_ip"],site["fingerprint"],site["status"])
     return base,conf,webroot,value
@@ -609,7 +645,7 @@ def existing_account():
             trusted_dir(p)
             for name in ("regr.json","private_key.json"):
                 m=(p/name).lstat()
-                need(stat.S_ISREG(m.st_mode) and m.st_uid==0 and not m.st_mode & 0o077,
+                need(stat.S_ISREG(m.st_mode) and m.st_uid==0 and not m.st_mode & (0o077 if name=="private_key.json" else 0o022),
                      "untrusted Certbot account metadata")
             accounts.append(p.name)
     need(len(accounts)==1,"one existing production Certbot account required; no account registration")
@@ -623,6 +659,18 @@ def renewal_check(site,op,receipt):
     need(command("systemctl","is-enabled","certbot.timer").strip()==b"enabled" and
          command("systemctl","is-active","certbot.timer").strip()==b"active",
          "Certbot renewal scheduler is not enabled/active; use Advanced")
+    # A standard timer may otherwise execute unrelated global hooks for a
+    # newly introduced certificate. Refuse custom hooks/service overrides.
+    for kind in ("pre","deploy","post"):
+        directory=Path("/etc/letsencrypt/renewal-hooks")/kind
+        if directory.exists():
+            trusted_dir(directory)
+            need(not any(directory.iterdir()),"global Certbot hooks require Advanced")
+    need(not command("systemctl","show","certbot.service","--property=DropInPaths","--value").strip(),
+         "custom Certbot service override requires Advanced")
+    service=command("systemctl","show","certbot.service","--property=ExecStart","--value").decode()
+    need(re.search(r"argv\[\]=/usr/bin/certbot (?:-q renew|renew -q|renew)(?:\s*;|\s*})",service),
+         "nonstandard Certbot renewal service requires Advanced")
     trusted_dir(webroot/".well-known/acme-challenge")
     existing_account()
     name="dockshift-"+op
@@ -739,7 +787,12 @@ def main():
         def cancelled(signum,frame):
             raise Block("site operation cancelled")
         signal.signal(signal.SIGTERM,cancelled);signal.signal(signal.SIGINT,cancelled)
-        print(json.dumps(install(json.loads(sys.argv[2]),sys.argv[3],sys.argv[4])))
+        try:
+            print(json.dumps(install(json.loads(sys.argv[2]),sys.argv[3],sys.argv[4])))
+        except InstallFailure as e:
+            print(json.dumps({"installation_failed":True,"rollback":e.rollback}))
+        except Block:
+            print(json.dumps({"installation_failed":True,"rollback":"not_started"}))
     else:
         raise Block("unsupported site operation")
 

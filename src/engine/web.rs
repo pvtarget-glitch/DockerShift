@@ -238,7 +238,15 @@ pub async fn install(
         r#"exec python3 -I -c "$1" install "$2" "$3" "$4""#,
         &[ADAPTER,&serde_json::to_string(web)?,op,&bundle_path(target_stage)]).await
         .context("site installation/verification failed; scoped rollback attempted on the target, inspect only this operation's files; source must remain stopped")?;
-    let receipt: OriginReceipt = serde_json::from_str(&raw)?;
+    let reply: serde_json::Value = serde_json::from_str(&raw)?;
+    if reply.get("installation_failed").and_then(|v| v.as_bool()) == Some(true) {
+        match reply.get("rollback").and_then(|v|v.as_str()) {
+            Some("complete")=>bail!("site installation failed; scoped rollback completed, unrelated infrastructure unchanged"),
+            Some("not_started")=>bail!("site installation preconditions failed; no site was installed"),
+            _=>bail!("site installation failed; scoped rollback incomplete; inspect only this operation's infrastructure"),
+        }
+    }
+    let receipt: OriginReceipt = serde_json::from_value(reply)?;
     if receipt.status != web.site.status
         || receipt.config != format!("/etc/nginx/conf.d/dockshift-{op}.conf")
         || receipt.certificate_dir != format!("/etc/nginx/dockshift-{op}")
@@ -317,6 +325,37 @@ async fn verify_public(web: &WebPlan) -> Result<()> {
         bail!(
             "public HTTPS did not verify at the expected address/status; no ACME request was sent"
         )
+    }
+    let mut http = tokio::process::Command::new("curl");
+    http.kill_on_drop(true)
+        .args([
+            "--noproxy",
+            "*",
+            "--silent",
+            "--show-error",
+            "--max-time",
+            "15",
+            "--proto",
+            "=http",
+            "-o",
+            "/dev/null",
+            "-w",
+            "%{http_code} %{remote_ip}",
+            &format!(
+                "http://{}/.well-known/acme-challenge/dockshift-nonexistent-readiness-probe",
+                web.site.domain
+            ),
+        ])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped());
+    let out = tokio::time::timeout(std::time::Duration::from_secs(20), http.output())
+        .await
+        .context("public HTTP-01 readiness timeout")??;
+    if !out.status.success()
+        || String::from_utf8_lossy(&out.stdout).trim() != format!("404 {}", web.target_ip)
+    {
+        bail!("public HTTP-01 path did not reach the managed target webroot; no ACME request was sent")
     }
     Ok(())
 }
